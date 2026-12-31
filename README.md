@@ -11,6 +11,8 @@ The library will match buy and sell orders and report the resulting trades and
 what is left on the book. Accounts, cash, position limits, networking and
 storage belong in the projects that use it.
 
+See the [draft specification](docs/spec.md) for the planned features and versions.
+
 ## Using it in your project
 
 Your project needs CMake 3.28+ and a C++23 compiler. In your `CMakeLists.txt`:
