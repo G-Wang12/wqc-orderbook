@@ -1,0 +1,75 @@
+# Checks every change on GitHub's computers. Results appear in the repo's
+# Actions tab and at the bottom of each pull request.
+name: CI
+
+# When to run: pushes to main, and every push to a pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# If a pull request is pushed to again, stop checking the outdated version.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# These jobs only need to read the code.
+permissions:
+  contents: read
+
+jobs:
+  # Runs once per entry in the matrix, each on its own fresh computer.
+  build:
+    name: ${{ matrix.preset }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # Let the others finish when one fails.
+      matrix:
+        include:
+          - { os: ubuntu-24.04, preset: debug }
+          - { os: ubuntu-24.04, preset: asan }
+          - { os: ubuntu-24.04, preset: tsan }
+          - { os: ubuntu-24.04-arm, preset: release } # Same kind of chip as our server.
+          - { os: macos-26, preset: debug }
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/../vcpkg
+      # Needed on ARM Linux: use the installed CMake and Ninja.
+      VCPKG_FORCE_SYSTEM_BINARIES: 1
+    steps:
+      - name: Download this repo
+        uses: actions/checkout@v7
+
+      # Fetches only the vcpkg version pinned in vcpkg.json, which is much
+      # quicker than cloning all of its history.
+      - name: Install vcpkg
+        run: |
+          git init --quiet "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" fetch --quiet --depth 1 \
+            https://github.com/microsoft/vcpkg.git "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          git -C "$VCPKG_ROOT" checkout --quiet FETCH_HEAD
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+
+      # The same three commands we run on our laptops.
+      - name: Prepare
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+
+      - name: Run the example
+        run: ./build/${{ matrix.preset }}/examples/wqc_orderbook_example_basic
+
+  format:
+    name: formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download this repo
+        uses: actions/checkout@v7
+      # Pinned, because different versions can format code differently.
+      - name: Check formatting
+        run: |
+          git ls-files '*.cpp' '*.hpp' |
+            xargs pipx run clang-format==23.1.8 --dry-run --Werror
