@@ -1,0 +1,11 @@
+# Bug-finding and performance checks, without the noisy style-only ones.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  clang-analyzer-*,
+  concurrency-*,
+  -concurrency-mt-unsafe,
+  performance-*
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/include/wqc/.*'
